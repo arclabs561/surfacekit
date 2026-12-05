@@ -13,7 +13,6 @@ repository = "https://github.com/arclabs561/surfacekit"
 default = ["term", "scenario", "judge"]
 # Real PTY, VT100 screen, workspace diff, and recording.
 term = [
-    "dep:crossterm",
     "dep:libc",
     "dep:nix",
     "dep:rexpect",
@@ -29,7 +28,6 @@ pairwise = []
 judge = ["scenario", "pairwise"]
 
 [dependencies]
-crossterm = { version = "0.28", optional = true }
 libc = { version = "0.2", optional = true }
 nix = { version = "0.31", default-features = false, features = ["fs", "term", "signal", "user"], optional = true }
 rexpect = { version = "0.7", optional = true }
