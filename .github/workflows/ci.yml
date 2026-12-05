@@ -28,6 +28,8 @@ jobs:
         run: cargo check --no-default-features
       - name: contract-only tests
         run: cargo test --no-default-features --locked
+      - name: pairwise-only tests (no PTY)
+        run: cargo test --no-default-features --features pairwise --locked
       - name: docs
         run: cargo doc --no-deps --locked
       - name: package

@@ -16,10 +16,11 @@ lint:
 test:
     @if command -v cargo-nextest >/dev/null; then cargo nextest run --locked; else cargo test --locked; fi
 
-# Contract-only build, no PTY or judge dependencies.
+# Contract-only and pairwise-only builds, no PTY dependencies.
 minimal:
     cargo check --no-default-features
     cargo test --no-default-features --locked
+    cargo test --no-default-features --features pairwise --locked
 
 # Opt-in live provider check; requires OPENROUTER_API_KEY.
 e2e:

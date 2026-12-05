@@ -33,7 +33,7 @@ pub fn deterministic_checks(
                 severity: Severity::Major,
                 description: "prompt glyph missing from input row".to_string(),
                 expected: "input row should start with \u{276F}, >, or !".to_string(),
-                actual: format!("input row: {:?}", &input[..input.len().min(40)]),
+                actual: format!("input row: {:?}", safe_truncate(input, 40)),
             });
         }
     }
@@ -50,10 +50,7 @@ pub fn deterministic_checks(
                 severity: Severity::Minor,
                 description: "footer row not rendered in reverse video".to_string(),
                 expected: "footer should use reverse video for status bar".to_string(),
-                actual: format!(
-                    "footer text: {:?}",
-                    &footer.text[..footer.text.len().min(60)]
-                ),
+                actual: format!("footer text: {:?}", safe_truncate(&footer.text, 60)),
             });
         }
     }
@@ -68,7 +65,7 @@ pub fn deterministic_checks(
                     severity: Severity::Info,
                     description: "user message echoed in scroll zone".to_string(),
                     expected: String::new(),
-                    actual: format!("found echo of: {:?}", &text[..text.len().min(40)]),
+                    actual: format!("found echo of: {:?}", safe_truncate(text, 40)),
                 });
             }
         }
@@ -84,7 +81,7 @@ pub fn deterministic_checks(
                 severity: Severity::Major,
                 description: format!("control characters in rendered row {i}"),
                 expected: "rendered rows should contain only printable text".to_string(),
-                actual: format!("row {i}: {:?}", &row[..row.len().min(60)]),
+                actual: format!("row {i}: {:?}", safe_truncate(row, 60)),
             });
         }
     }
@@ -100,8 +97,8 @@ pub fn deterministic_checks(
                 expected: String::new(),
                 actual: format!(
                     "{:?} -> {:?}",
-                    &before_input[..before_input.len().min(40)],
-                    &after_input[..after_input.len().min(40)]
+                    safe_truncate(before_input, 40),
+                    safe_truncate(after_input, 40)
                 ),
             });
         } else {
@@ -109,13 +106,41 @@ pub fn deterministic_checks(
                 severity: Severity::Info,
                 description: "tab had no effect on input".to_string(),
                 expected: String::new(),
-                actual: format!(
-                    "input unchanged: {:?}",
-                    &after_input[..after_input.len().min(40)]
-                ),
+                actual: format!("input unchanged: {:?}", safe_truncate(after_input, 40)),
             });
         }
     }
 
     findings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot(rows: Vec<String>) -> ScreenSnapshot {
+        ScreenSnapshot {
+            contents: rows.join("\n"),
+            cursor: (0, 0),
+            cursor_visible: true,
+            styled_rows: Vec::new(),
+            size: (u16::try_from(rows.len()).unwrap(), 80),
+            rows,
+        }
+    }
+
+    /// Finding text is cut on characters: a row of multi-byte text whose
+    /// 60th byte falls inside a character used to panic here.
+    #[test]
+    fn findings_truncate_non_ascii_rows_without_panicking() {
+        let row = format!("a{}\u{7}", "é".repeat(40));
+        let before = snapshot(vec![String::new()]);
+        let after = snapshot(vec![row]);
+        let findings = deterministic_checks(&before, &after, &Action::Observe);
+        let corrupt = findings
+            .iter()
+            .find(|f| f.description.starts_with("control characters"))
+            .expect("the control character is reported");
+        assert!(corrupt.actual.contains('é'));
+    }
 }

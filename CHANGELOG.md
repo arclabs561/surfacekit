@@ -2,6 +2,50 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-05
+
+### Changed (breaking)
+
+- `SurfacePacket`, `Evidence` and `Note` reject unknown keys, as the schema
+  does with `additionalProperties: false`. A misspelled key written by
+  another language used to be dropped silently.
+- `validate_shape` and `validate_complete` return `PacketError`, which names
+  the missing or undeclared evidence kinds, instead of `&'static str`.
+- `Surface`, `EvidenceKind`, `Claim`, `NoteKind` and `Evidence` are
+  `#[non_exhaustive]`; build `Evidence` with `Evidence::new`.
+- `PairwiseJudge::compare` takes two `Candidate`s (text plus image paths) and
+  returns `Result<Verdict, JudgeError>`. `counterbalance` reports
+  `Agreement::Unavailable` when either order fails, where a failure used to
+  read as a tie; `Counterbalanced::forward` and `reverse` are `Result`s.
+- `scenario::Observation`, the screen an actor sees, is now `ActorView`, so
+  it no longer shares a name with `contract::Observation`.
+- `PlaygroundLedger::open` defaults to
+  `target/agentic-findings/playground.jsonl` under the current directory. It
+  used to resolve a path above the crate's own source, which points into the
+  cargo registry in a dependency. `open_at` is public.
+
+### Added
+
+- `surfacekit validate [--complete] [--json] PACKET...`, a command that checks
+  packets written in any language against the contract.
+- `judge::PacketCandidate` and `judge::compare_packets`: compare two packets,
+  or one step of each, with the order-swapped pairwise judge.
+- `Surface::as_str`.
+- A `pairwise` feature with the judge seam and pairwise judging and no
+  terminal dependencies. `judge` implies it.
+- `docs/web-evidence.md`, payload conventions for `web` packets, and
+  `examples/web-run.packet.json`, a complete example.
+
+### Fixed
+
+- Deterministic checks no longer panic on finding text with multi-byte
+  characters; `safe_truncate` cuts on characters and returns exactly the
+  requested count.
+
+### Removed
+
+- The unused `crossterm` dependency.
+
 ## 0.8.1 - 2026-11-04
 
 ### Fixed

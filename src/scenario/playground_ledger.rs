@@ -562,21 +562,22 @@ pub struct PlaygroundLedger {
 }
 
 impl PlaygroundLedger {
+    /// Open the ledger named by `SUBJECT_AGENTIC_LEDGER`, or
+    /// `target/agentic-findings/playground.jsonl` under the current directory.
+    ///
+    /// The default used to be resolved from this crate's own source
+    /// directory, which points into the cargo registry once the crate is a
+    /// dependency. Use [`Self::open_at`] to choose the path explicitly.
     pub fn open() -> std::io::Result<Self> {
-        let path = std::env::var("SUBJECT_AGENTIC_LEDGER").map_or_else(
-            |_| {
-                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                    .parent()
-                    .and_then(|path| path.parent())
-                    .expect("crate has a workspace root")
-                    .join("target/agentic-findings/playground.jsonl")
-            },
+        let path = std::env::var_os("SUBJECT_AGENTIC_LEDGER").map_or_else(
+            || PathBuf::from("target/agentic-findings/playground.jsonl"),
             PathBuf::from,
         );
         Self::open_at(path)
     }
 
-    fn open_at(path: PathBuf) -> std::io::Result<Self> {
+    /// Open a ledger at `path`, creating its parent directories.
+    pub fn open_at(path: PathBuf) -> std::io::Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }

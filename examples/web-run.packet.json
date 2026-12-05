@@ -1,0 +1,65 @@
+{
+  "schema_version": 3,
+  "scenario_id": "store-checkout-tour",
+  "surface": "web",
+  "observation": "bounded_playwright",
+  "evidence_kinds": [
+    "browser_events",
+    "screenshots",
+    "dom_predicates",
+    "run_record",
+    "environment_identity",
+    "executable_check"
+  ],
+  "claims": [],
+  "scenario_claims": ["store:cart_survives_reload", "store:no_text_under_footer"],
+  "evidence": [
+    {
+      "kind": "run_record",
+      "payload": {
+        "tool": "tour.ts",
+        "started_at": "2026-12-05T18:02:11Z",
+        "steps": [
+          { "n": 1, "name": "home", "ok": true },
+          { "n": 2, "name": "add-to-cart", "ok": true },
+          { "n": 3, "name": "reload", "ok": true, "note": "cart count 1 before and after" },
+          { "n": 4, "name": "phone-checkout", "ok": false, "note": "total sits under the footer" }
+        ]
+      }
+    },
+    {
+      "kind": "browser_events",
+      "payload": [
+        { "at_ms": 0, "step": 1, "type": "navigate", "target": "/" },
+        { "at_ms": 840, "step": 2, "type": "click", "target": "button:has-text('Add')" },
+        { "at_ms": 1210, "step": 3, "type": "reload" },
+        { "at_ms": 2390, "step": 4, "type": "viewport", "target": "390x844" }
+      ]
+    },
+    {
+      "kind": "screenshots",
+      "payload": [
+        { "step": 1, "path": "shots/01-home.png", "sha256": "4f1c0d9e8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d", "viewport": [1280, 800] },
+        { "step": 4, "path": "shots/04-phone-checkout.png", "sha256": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b", "viewport": [390, 844] }
+      ]
+    },
+    {
+      "kind": "dom_predicates",
+      "payload": [
+        { "step": 3, "name": "cart count unchanged by reload", "passed": true },
+        { "step": 4, "name": "no visible text under #footer", "passed": false, "detail": "#total overlaps #footer by 38px" }
+      ]
+    },
+    {
+      "kind": "environment_identity",
+      "payload": { "browser": "chromium", "version": "131.0.6778.33", "build": "web/dist@3e1a9c2", "device_scale_factor": 2 }
+    },
+    {
+      "kind": "executable_check",
+      "payload": { "argv": ["npx", "tsx", "tour.ts", "--out", "web/dist"], "exit_status": 1 }
+    }
+  ],
+  "notes": [
+    { "id": 1, "at_ms": 2600, "step": 4, "kind": "expectation_gap", "text": "On a phone the order total is hidden behind the footer, so the buyer cannot see what they pay." }
+  ]
+}

@@ -19,8 +19,56 @@ pub const CURRENT_SCHEMA_VERSION: u8 = 3;
 /// it carries nothing v3 introduced.
 pub const SUPPORTED_SCHEMA_VERSIONS: &[u8] = &[2, 3];
 
+/// Why a packet failed validation. The kinds that are missing, undeclared,
+/// or unpaid are named so a producer in another language can fix its output
+/// without reading this crate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PacketError {
+    /// A required kind for the packet's surface is not declared.
+    MissingEvidence(BTreeSet<EvidenceKind>),
+    /// Evidence is attached for a kind the packet does not declare.
+    UndeclaredEvidence(EvidenceKind),
+    /// Declared kinds with no attached payload.
+    EvidenceWithoutPayload(BTreeSet<EvidenceKind>),
+    /// Any other schema or contract rule; the text states the rule.
+    Rule(&'static str),
+}
+
+impl std::fmt::Display for PacketError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kinds = |set: &BTreeSet<EvidenceKind>| {
+            set.iter()
+                .map(|k| k.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        match self {
+            Self::MissingEvidence(set) => {
+                write!(f, "surface packet omits required evidence: {}", kinds(set))
+            }
+            Self::UndeclaredEvidence(kind) => {
+                write!(f, "evidence kind was not declared: {}", kind.as_str())
+            }
+            Self::EvidenceWithoutPayload(set) => {
+                write!(f, "declared evidence kind has no payload: {}", kinds(set))
+            }
+            Self::Rule(rule) => f.write_str(rule),
+        }
+    }
+}
+
+impl std::error::Error for PacketError {}
+
+impl From<&'static str> for PacketError {
+    fn from(rule: &'static str) -> Self {
+        Self::Rule(rule)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Surface {
     Cli,
     Tui,
@@ -37,6 +85,7 @@ pub enum Observation {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EvidenceKind {
     Argv,
     ExitStatus,
@@ -54,8 +103,30 @@ pub enum EvidenceKind {
     ExecutableCheck,
 }
 
+impl EvidenceKind {
+    /// The schema's name for the kind, as it appears in packet JSON.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Argv => "argv",
+            Self::ExitStatus => "exit_status",
+            Self::StdoutOrArtifact => "stdout_or_artifact",
+            Self::RunRecord => "run_record",
+            Self::PtyTranscript => "pty_transcript",
+            Self::KeyEvents => "key_events",
+            Self::ResizeEvents => "resize_events",
+            Self::BrowserEvents => "browser_events",
+            Self::Screenshots => "screenshots",
+            Self::DomPredicates => "dom_predicates",
+            Self::EnvironmentIdentity => "environment_identity",
+            Self::ExecutableCheck => "executable_check",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Claim {
     OutputVisible,
     ReferenceAddressable,
@@ -78,10 +149,22 @@ const REQUIRED_CLAIMS: &[Claim] = &[
 
 /// One observed artifact. The kind says what it proves; the payload is the
 /// caller-owned body. An attached artifact must have a non-null payload.
+///
+/// The schema leaves the payload's shape to the caller; `docs/web-evidence.md`
+/// gives the conventions for browser runs. Build with [`Evidence::new`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Evidence {
     pub kind: EvidenceKind,
     pub payload: serde_json::Value,
+}
+
+impl Evidence {
+    #[must_use]
+    pub fn new(kind: EvidenceKind, payload: serde_json::Value) -> Self {
+        Self { kind, payload }
+    }
 }
 
 /// Whether a recording reached a complete terminal state.
@@ -138,7 +221,12 @@ pub struct RecordingMetadata {
 /// Construct with [`SurfacePacket::new`] or
 /// [`SurfacePacket::output_recovery_room`]; fields stay public to read and
 /// set.
+///
+/// Unknown keys are rejected, as the schema's `additionalProperties: false`
+/// does, so a misspelled field from another language fails loudly instead of
+/// being dropped.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct SurfacePacket {
     pub schema_version: u8,
@@ -170,6 +258,16 @@ pub struct SurfacePacket {
 }
 
 impl Surface {
+    /// The schema's name for the surface, as it appears in packet JSON.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cli => "cli",
+            Self::Tui => "tui",
+            Self::Web => "web",
+        }
+    }
+
     #[must_use]
     pub const fn observation(self) -> Observation {
         match self {
@@ -278,52 +376,63 @@ impl SurfacePacket {
     /// recording metadata that gives a reason when it is incomplete or
     /// uninspectable.
     /// Scenario-specific rules belong to [`SurfacePacket::validate`].
-    pub fn validate_shape(&self) -> Result<(), &'static str> {
+    pub fn validate_shape(&self) -> Result<(), PacketError> {
         if !SUPPORTED_SCHEMA_VERSIONS.contains(&self.schema_version) {
-            return Err("unknown surface packet schema version");
+            return Err(PacketError::Rule("unknown surface packet schema version"));
         }
         if self.scenario_id.is_empty() {
-            return Err("scenario id is empty");
+            return Err(PacketError::Rule("scenario id is empty"));
         }
         if self.schema_version < 3 && (!self.notes.is_empty() || !self.scenario_claims.is_empty()) {
-            return Err("notes and scenario claims need schema version 3");
+            return Err(PacketError::Rule(
+                "notes and scenario claims need schema version 3",
+            ));
         }
         if !self.scenario_claims.iter().all(|c| is_scenario_claim(c)) {
-            return Err("a scenario claim must be namespaced as scope:claim");
+            return Err(PacketError::Rule(
+                "a scenario claim must be namespaced as scope:claim",
+            ));
         }
         Notebook::validate(&self.notes)?;
         if let Some(recording) = &self.recording {
             recording.validate()?;
         }
         if self.observation != self.surface.observation() {
-            return Err("surface has the wrong observation authority");
+            return Err(PacketError::Rule(
+                "surface has the wrong observation authority",
+            ));
         }
-        if !self
-            .evidence_kinds
-            .is_superset(&self.surface.required_evidence())
-        {
-            return Err("surface packet omits required evidence");
+        let missing: BTreeSet<EvidenceKind> = self
+            .surface
+            .required_evidence()
+            .difference(&self.evidence_kinds)
+            .copied()
+            .collect();
+        if !missing.is_empty() {
+            return Err(PacketError::MissingEvidence(missing));
         }
         if self.claims.is_empty() && self.scenario_claims.is_empty() {
-            return Err("surface packet states no claims");
+            return Err(PacketError::Rule("surface packet states no claims"));
         }
         if self.evidence.iter().any(|item| item.payload.is_null()) {
-            return Err("evidence payload is null");
+            return Err(PacketError::Rule("evidence payload is null"));
         }
         Ok(())
     }
 
     /// Preset validation: shape plus the shared scenario's identity and claims.
-    pub fn validate(&self) -> Result<(), &'static str> {
+    pub fn validate(&self) -> Result<(), PacketError> {
         self.validate_shape()?;
         if self.scenario_id != OUTPUT_RECOVERY_ROOM {
-            return Err("unknown shared evaluation scenario");
+            return Err(PacketError::Rule("unknown shared evaluation scenario"));
         }
         if !self
             .claims
             .is_superset(&REQUIRED_CLAIMS.iter().copied().collect())
         {
-            return Err("surface packet omits a required scenario claim");
+            return Err(PacketError::Rule(
+                "surface packet omits a required scenario claim",
+            ));
         }
         Ok(())
     }
@@ -331,17 +440,19 @@ impl SurfacePacket {
     /// Shape plus payload coverage. A packet passes this only when every
     /// declared kind carries a non-null payload and nothing undeclared is
     /// attached. The declaration-only preset fails here by design.
-    pub fn validate_complete(&self) -> Result<(), &'static str> {
+    pub fn validate_complete(&self) -> Result<(), PacketError> {
         self.validate_shape()?;
         let mut covered = BTreeSet::new();
         for item in &self.evidence {
             if !self.evidence_kinds.contains(&item.kind) {
-                return Err("evidence kind was not declared");
+                return Err(PacketError::UndeclaredEvidence(item.kind));
             }
             covered.insert(item.kind);
         }
-        if !self.evidence_kinds.is_subset(&covered) {
-            return Err("declared evidence kind has no payload");
+        let unpaid: BTreeSet<EvidenceKind> =
+            self.evidence_kinds.difference(&covered).copied().collect();
+        if !unpaid.is_empty() {
+            return Err(PacketError::EvidenceWithoutPayload(unpaid));
         }
         Ok(())
     }
@@ -351,20 +462,24 @@ impl RecordingMetadata {
     /// The schema's rules: at least one source artifact, each with a
     /// non-empty reference, and a non-empty `reason` whenever the recording
     /// is incomplete or uninspectable.
-    pub fn validate(&self) -> Result<(), &'static str> {
+    pub fn validate(&self) -> Result<(), PacketError> {
         if self.source_artifacts.is_empty() {
-            return Err("a recording names no source artifact");
+            return Err(PacketError::Rule("a recording names no source artifact"));
         }
         if self.source_artifacts.iter().any(|a| a.reference.is_empty()) {
-            return Err("a recording source artifact has an empty reference");
+            return Err(PacketError::Rule(
+                "a recording source artifact has an empty reference",
+            ));
         }
         if self.reason.as_deref() == Some("") {
-            return Err("a recording reason is empty");
+            return Err(PacketError::Rule("a recording reason is empty"));
         }
         let needs_reason = self.status == RecordingStatus::Incomplete
             || self.inspectability == Inspectability::Uninspectable;
         if needs_reason && self.reason.is_none() {
-            return Err("an incomplete or uninspectable recording needs a reason");
+            return Err(PacketError::Rule(
+                "an incomplete or uninspectable recording needs a reason",
+            ));
         }
         Ok(())
     }
@@ -485,7 +600,9 @@ mod tests {
         packet.evidence_kinds.remove(&EvidenceKind::ResizeEvents);
         assert_eq!(
             packet.validate(),
-            Err("surface packet omits required evidence")
+            Err(PacketError::MissingEvidence(
+                [EvidenceKind::ResizeEvents].into_iter().collect()
+            ))
         );
     }
 
@@ -541,7 +658,10 @@ mod tests {
             Surface::Cli.required_evidence(),
         );
         assert!(packet.validate_shape().is_ok());
-        assert_eq!(packet.validate(), Err("unknown shared evaluation scenario"));
+        assert_eq!(
+            packet.validate(),
+            Err(PacketError::Rule("unknown shared evaluation scenario"))
+        );
     }
 
     #[test]
@@ -554,7 +674,7 @@ mod tests {
         );
         assert_eq!(
             packet.validate_shape(),
-            Err("surface packet states no claims")
+            Err(PacketError::Rule("surface packet states no claims"))
         );
     }
 
@@ -570,10 +690,10 @@ mod tests {
     #[test]
     fn declaration_only_packets_fail_completeness() {
         let packet = SurfacePacket::output_recovery_room(Surface::Tui);
-        assert_eq!(
+        assert!(matches!(
             packet.validate_complete(),
-            Err("declared evidence kind has no payload")
-        );
+            Err(PacketError::EvidenceWithoutPayload(ref kinds)) if kinds == &packet.evidence_kinds
+        ));
     }
 
     #[test]
@@ -587,15 +707,21 @@ mod tests {
             packet.schema_version = *version;
             assert!(packet.validate_shape().is_ok());
             assert!(packet.validate().is_ok());
-            assert_eq!(
+            assert!(matches!(
                 packet.validate_complete(),
-                Err("declared evidence kind has no payload")
-            );
+                Err(PacketError::EvidenceWithoutPayload(ref kinds)) if !kinds.contains(&EvidenceKind::Argv)
+            ));
             let mut raw = serde_json::to_value(&packet).unwrap();
             raw["evidence"][0]["payload"] = serde_json::Value::Null;
             let malformed: SurfacePacket = serde_json::from_value(raw).unwrap();
-            assert_eq!(malformed.validate_shape(), Err("evidence payload is null"));
-            assert_eq!(malformed.validate(), Err("evidence payload is null"));
+            assert_eq!(
+                malformed.validate_shape(),
+                Err(PacketError::Rule("evidence payload is null"))
+            );
+            assert_eq!(
+                malformed.validate(),
+                Err(PacketError::Rule("evidence payload is null"))
+            );
         }
     }
 
@@ -608,12 +734,15 @@ mod tests {
         });
         assert_eq!(
             packet.validate_complete(),
-            Err("evidence kind was not declared")
+            Err(PacketError::UndeclaredEvidence(EvidenceKind::Argv))
         );
 
         let mut packet = complete_packet(Surface::Tui);
         packet.evidence[0].payload = serde_json::Value::Null;
-        assert_eq!(packet.validate_complete(), Err("evidence payload is null"));
+        assert_eq!(
+            packet.validate_complete(),
+            Err(PacketError::Rule("evidence payload is null"))
+        );
     }
 
     fn schema() -> serde_json::Value {
@@ -642,13 +771,15 @@ mod tests {
         let packet = packet.with_notes(&book);
         assert_eq!(
             packet.validate_shape(),
-            Err("notes and scenario claims need schema version 3")
+            Err(PacketError::Rule(
+                "notes and scenario claims need schema version 3"
+            ))
         );
         let mut unknown = complete_packet(Surface::Web);
         unknown.schema_version = 1;
         assert_eq!(
             unknown.validate_shape(),
-            Err("unknown surface packet schema version")
+            Err(PacketError::Rule("unknown surface packet schema version"))
         );
     }
 
@@ -657,7 +788,10 @@ mod tests {
         let packet =
             web_packet("catalogue-explore").with_scenario_claims(["catalogue:goal_reached"]);
         assert!(packet.validate_shape().is_ok());
-        assert_eq!(packet.validate(), Err("unknown shared evaluation scenario"));
+        assert_eq!(
+            packet.validate(),
+            Err(PacketError::Rule("unknown shared evaluation scenario"))
+        );
         for bad in [
             "goal_reached",
             "Catalogue:goal",
@@ -668,7 +802,9 @@ mod tests {
             let packet = web_packet("catalogue-explore").with_scenario_claims([bad]);
             assert_eq!(
                 packet.validate_shape(),
-                Err("a scenario claim must be namespaced as scope:claim"),
+                Err(PacketError::Rule(
+                    "a scenario claim must be namespaced as scope:claim"
+                )),
                 "{bad}"
             );
         }
@@ -682,7 +818,9 @@ mod tests {
         assert!(packet.validate_shape().is_ok());
         assert_eq!(
             packet.validate(),
-            Err("surface packet omits a required scenario claim")
+            Err(PacketError::Rule(
+                "surface packet omits a required scenario claim"
+            ))
         );
     }
 
@@ -711,7 +849,9 @@ mod tests {
         broken.notes[1].revises = Some(7);
         assert_eq!(
             broken.validate_shape(),
-            Err("a note revises an id that is not earlier in the notebook")
+            Err(PacketError::Rule(
+                "a note revises an id that is not earlier in the notebook"
+            ))
         );
     }
 
@@ -790,7 +930,9 @@ mod tests {
             edit(packet.recording.as_mut().unwrap());
             packet.validate_shape()
         };
-        let needs = Err("an incomplete or uninspectable recording needs a reason");
+        let needs = Err(PacketError::Rule(
+            "an incomplete or uninspectable recording needs a reason",
+        ));
         assert_eq!(with(|r| r.status = RecordingStatus::Incomplete), needs);
         assert_eq!(
             with(|r| r.inspectability = Inspectability::Uninspectable),
@@ -803,15 +945,17 @@ mod tests {
         .is_ok());
         assert_eq!(
             with(|r| r.reason = Some(String::new())),
-            Err("a recording reason is empty")
+            Err(PacketError::Rule("a recording reason is empty"))
         );
         assert_eq!(
             with(|r| r.source_artifacts.clear()),
-            Err("a recording names no source artifact")
+            Err(PacketError::Rule("a recording names no source artifact"))
         );
         assert_eq!(
             with(|r| r.source_artifacts[0].reference.clear()),
-            Err("a recording source artifact has an empty reference")
+            Err(PacketError::Rule(
+                "a recording source artifact has an empty reference"
+            ))
         );
     }
 

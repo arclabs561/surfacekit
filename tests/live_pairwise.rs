@@ -4,7 +4,9 @@
 //! Requires `OPENROUTER_API_KEY`. The model is pinned so runs are comparable.
 
 use serde_json::{json, Value};
-use surfacekit::judge::{counterbalance, Agreement, PairwiseJudge, Side, Verdict};
+use surfacekit::judge::{
+    counterbalance, Agreement, Candidate, JudgeError, PairwiseJudge, Side, Verdict,
+};
 
 const MODEL: &str = "deepseek/deepseek-v4.1-flash-1017";
 const SYSTEM: &str = "You compare two short answers to the same task. Reply with exactly one token: A if the first answer is better, B if the second answer is better, or TIE. No other text.";
@@ -30,7 +32,12 @@ impl OpenRouter {
 }
 
 impl PairwiseJudge for OpenRouter {
-    fn compare(&self, first: &str, second: &str) -> Verdict {
+    fn compare(
+        &self,
+        first: &Candidate<'_>,
+        second: &Candidate<'_>,
+    ) -> Result<Verdict, JudgeError> {
+        let (first, second) = (first.text, second.text);
         let body = json!({
             "model": MODEL,
             "temperature": 0,
@@ -47,11 +54,10 @@ impl PairwiseJudge for OpenRouter {
             .bearer_auth(&self.key)
             .json(&body)
             .send()
-            .expect("request failed")
-            .error_for_status()
-            .expect("provider returned an error status")
+            .and_then(reqwest::blocking::Response::error_for_status)
+            .map_err(|e| JudgeError::Provider(e.to_string()))?
             .json()
-            .expect("response was not JSON");
+            .map_err(|e| JudgeError::InvalidResponse(e.to_string()))?;
         let content = response["choices"][0]["message"]["content"]
             .as_str()
             .unwrap_or_default()
@@ -64,7 +70,7 @@ impl PairwiseJudge for OpenRouter {
         } else {
             Side::Tie
         };
-        Verdict::new(side, content)
+        Ok(Verdict::new(side, content))
     }
 }
 
@@ -75,7 +81,11 @@ const BAD: &str = "Bananas are yellow.";
 #[test]
 #[ignore = "live OpenRouter e2e; requires OPENROUTER_API_KEY"]
 fn pairwise_judge_agrees_across_orders_on_a_clear_difference() {
-    let outcome = counterbalance(&OpenRouter::new(), GOOD, BAD);
+    let outcome = counterbalance(
+        &OpenRouter::new(),
+        &Candidate::new(GOOD),
+        &Candidate::new(BAD),
+    );
     assert_eq!(
         outcome.agreement,
         Agreement::Consistent,
@@ -89,7 +99,11 @@ fn pairwise_judge_agrees_across_orders_on_a_clear_difference() {
 #[test]
 #[ignore = "live OpenRouter e2e; requires OPENROUTER_API_KEY"]
 fn pairwise_judge_follows_content_when_the_order_is_swapped() {
-    let outcome = counterbalance(&OpenRouter::new(), BAD, GOOD);
+    let outcome = counterbalance(
+        &OpenRouter::new(),
+        &Candidate::new(BAD),
+        &Candidate::new(GOOD),
+    );
     assert_eq!(
         outcome.agreement,
         Agreement::Consistent,

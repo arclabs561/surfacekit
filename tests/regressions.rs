@@ -29,7 +29,10 @@ fn validate_shape_rejects_an_empty_scenario_id() {
     );
     assert!(packet.validate_shape().is_ok());
     packet.scenario_id.clear();
-    assert_eq!(packet.validate_shape(), Err("scenario id is empty"));
+    assert_eq!(
+        packet.validate_shape(),
+        Err(surfacekit::PacketError::Rule("scenario id is empty"))
+    );
 }
 
 /// Schema: note `text` has `maxLength: 400`, counted in characters, which is
@@ -47,7 +50,9 @@ fn validate_shape_rejects_note_text_over_the_schema_limit() {
     assert!(with_text("あ".repeat(limit)).is_ok());
     assert_eq!(
         with_text("x".repeat(limit + 1)),
-        Err("a note text is longer than the schema allows")
+        Err(surfacekit::PacketError::Rule(
+            "a note text is longer than the schema allows"
+        ))
     );
 }
 
@@ -74,4 +79,45 @@ mod scenario {
         assert_eq!(ts, vec![5, 5]);
         assert_eq!(timeline.duration_ms(), 5);
     }
+}
+
+/// Schema: the packet, each evidence item, and each note set
+/// `additionalProperties: false`. A misspelled key from a producer in another
+/// language must fail, not be dropped on the next re-serialization.
+#[test]
+fn unknown_keys_are_rejected_like_the_schema() {
+    let base = example_with_notes();
+    let rejects = |edit: &dyn Fn(&mut serde_json::Value)| {
+        let mut value = base.clone();
+        edit(&mut value);
+        serde_json::from_value::<SurfacePacket>(value).is_err()
+    };
+    assert!(serde_json::from_value::<SurfacePacket>(base.clone()).is_ok());
+    assert!(rejects(&|v| v["evidnce"] = serde_json::json!([])));
+    assert!(rejects(&|v| v["notes"][0]["txt"] = serde_json::json!("x")));
+    assert!(rejects(&|v| {
+        v["evidence_kinds"] = serde_json::json!(["argv", "exit_status", "stdout_or_artifact"]);
+        v["evidence"] = serde_json::json!([{"kind": "argv", "payload": [], "step": 1}]);
+    }));
+}
+
+/// A missing kind is named, so the producer can fix its output from the error alone.
+#[test]
+fn missing_evidence_names_the_kinds() {
+    let packet = SurfacePacket::new(
+        "x",
+        surfacekit::Surface::Web,
+        [surfacekit::Claim::OutputVisible],
+        std::iter::empty(),
+    );
+    let err = packet.validate_shape().unwrap_err();
+    assert!(matches!(err, surfacekit::PacketError::MissingEvidence(_)));
+    assert!(err.to_string().contains("screenshots"), "{err}");
+}
+
+#[test]
+fn the_web_example_packet_is_complete() {
+    let packet: SurfacePacket =
+        serde_json::from_str(include_str!("../examples/web-run.packet.json")).unwrap();
+    packet.validate_complete().unwrap();
 }

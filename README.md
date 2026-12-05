@@ -2,33 +2,55 @@
 
 Surface-neutral observation and evidence packets for agentic testing.
 
-The code is extracted from the terminal harness in [piku](https://github.com/arclabs561/piku) (MIT). The goal is one contract and one observer loop shared by terminal, subprocess, and browser evaluators, so evidence can move between a product, a judge, a notebook, and a comparator without each project re-implementing PTY parsing.
+The code is extracted from the terminal harness in [piku](https://github.com/arclabs561/piku) (MIT). It gives terminal, subprocess, and browser evaluators one packet contract, so evidence can move between a product, a judge, a notebook, and a comparator. The PTY observer and the scenario runner are terminal-only; a browser harness writes `web` packets itself (see `docs/web-evidence.md`) and can use the pairwise judge without the terminal stack.
 
 ## Install
 
 Default build (contract, PTY observation, scenarios, judge):
 
 ```toml
-surfacekit = "0.8"
+surfacekit = "0.9"
 ```
 
 Contract only, without PTY, VT100, or judge dependencies:
 
 ```toml
-surfacekit = { version = "0.8", default-features = false }
+surfacekit = { version = "0.9", default-features = false }
 ```
+
+Contract plus the pairwise judge, still without a PTY:
+
+```toml
+surfacekit = { version = "0.9", default-features = false, features = ["pairwise"] }
+```
+
+## Validate packets from another language
+
+A harness written in TypeScript, Python or anything else can check its packets
+against the Rust contract without writing Rust:
+
+```sh
+cargo install surfacekit --no-default-features
+surfacekit validate --complete run/packet.json
+```
+
+`validate` rejects unknown keys and the schema's shape errors; `--complete`
+also requires every evidence kind the surface needs. `--json` prints one line
+per packet. Exit status: 0 all valid, 1 an invalid packet, 2 a usage or read
+error. `examples/web-run.packet.json` is a complete web packet.
 
 ## Layers
 
 | Module | Feature | Role |
 | --- | --- | --- |
-| `contract` | always | `Surface`, `Observation`, `EvidenceKind`, `Claim`, `Evidence`, `SurfacePacket` and its `validate_shape` check against the JSON schema in `schema/`. |
+| `contract` | always | `Surface`, `Observation` (the observing authority), `EvidenceKind`, `Claim`, `Evidence`, `SurfacePacket` and its `validate_shape` check against the JSON schema in `schema/`. |
 | `notes` | always | `Notebook`, `Note`, `NoteDraft`, `NoteKind`: a critic's dated, append-only running notes, carried in the packet. |
 | `term` | `term` | Real PTY handles, `SessionIo`, capability profiles, emulator seam, VT100 observers, workspace diff, recording. |
 | `scenario` | `scenario` | Actors, action resolutions, encode, timeline, replay, regression cases, trials, evidence records, bounded live critique, stateless (`Critic`) or with a running notebook (`NotingCritic`). |
-| `judge` | `judge` | Deterministic checks, a provider-neutral judge seam, and order-swapped pairwise judging. |
+| `judge` | `pairwise` | The provider-neutral judge seam and order-swapped pairwise judging over text and image candidates. |
+| `judge` | `judge` | Adds terminal deterministic checks and the recursive observer. |
 
-`scenario` requires `term`; `judge` requires `scenario`.
+`scenario` requires `term`; `judge` requires `scenario` and `pairwise`.
 
 ## Status
 

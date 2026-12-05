@@ -305,13 +305,24 @@ pub enum NextAction {
     Quit,
 }
 
+/// The first `max_chars` characters of `s`, cut on a character boundary.
 pub fn safe_truncate(s: &str, max_chars: usize) -> &str {
-    if s.chars().count() <= max_chars {
-        return s;
+    match s.char_indices().nth(max_chars) {
+        Some((idx, _)) => &s[..idx],
+        None => s,
     }
-    let mut idx = 0;
-    for (i, _) in s.char_indices().take(max_chars) {
-        idx = i;
+}
+
+#[cfg(test)]
+mod truncate_tests {
+    use super::safe_truncate;
+
+    #[test]
+    fn keeps_exactly_max_chars_on_character_boundaries() {
+        assert_eq!(safe_truncate("abcdef", 3), "abc");
+        assert_eq!(safe_truncate("abc", 3), "abc");
+        assert_eq!(safe_truncate("ab", 3), "ab");
+        assert_eq!(safe_truncate("éééé", 2), "éé");
+        assert_eq!(safe_truncate("x", 0), "");
     }
-    &s[..idx]
 }
