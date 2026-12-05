@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-05
+
+### Changed (breaking)
+
+- `SurfacePacket`, `Evidence` and `Note` reject unknown keys, as the schema
+  does with `additionalProperties: false`. A misspelled key written by
+  another language used to be dropped silently.
+- `validate_shape` and `validate_complete` return `PacketError`, which names
+  the missing or undeclared evidence kinds, instead of `&'static str`.
+- `Surface`, `EvidenceKind`, `Claim`, `NoteKind` and `Evidence` are
+  `#[non_exhaustive]`; build `Evidence` with `Evidence::new`.
+- `PairwiseJudge::compare` takes two `Candidate`s (text plus image paths) and
+  returns `Result<Verdict, JudgeError>`. `counterbalance` reports
+  `Agreement::Unavailable` when either order fails, where a failure used to
+  read as a tie; `Counterbalanced::forward` and `reverse` are `Result`s.
+
+### Added
+
+- A `pairwise` feature with the judge seam and pairwise judging and no
+  terminal dependencies. `judge` implies it.
+- `docs/web-evidence.md`, payload conventions for `web` packets, and
+  `examples/web-run.packet.json`, a complete example.
+
+### Fixed
+
+- Deterministic checks no longer panic on finding text with multi-byte
+  characters; `safe_truncate` cuts on characters and returns exactly the
+  requested count.
+
+### Removed
+
+- The unused `crossterm` dependency.
+
 ## 0.8.1 - 2026-11-04
 
 ### Fixed
