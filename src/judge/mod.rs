@@ -5,7 +5,7 @@
 //! credentials, endpoints, and evaluation methodology stay with the consumer.
 //!
 //! The `pairwise` feature carries the judge seam alone ([`model`],
-//! [`pairwise`], [`memory`]) with no terminal dependencies, for browser or
+//! [`pairwise`], [`packets`], [`memory`]) with no terminal dependencies, for browser or
 //! other non-terminal surfaces. The `judge` feature adds the terminal checks
 //! and the recursive observer.
 
@@ -13,6 +13,7 @@
 pub mod checks;
 pub mod memory;
 pub mod model;
+pub mod packets;
 pub mod pairwise;
 #[cfg(feature = "judge")]
 pub mod recursive_observer;
@@ -21,6 +22,7 @@ pub mod recursive_observer;
 pub use checks::deterministic_checks;
 pub use memory::{ConversationMemory, TurnSummary};
 pub use model::{JudgeModel, JudgeOutcome, Persona};
+pub use packets::{compare_packets, PacketCandidate, PayloadError};
 pub use pairwise::{
     counterbalance, Agreement, Candidate, Counterbalanced, JudgeError, PairwiseJudge, Side, Verdict,
 };

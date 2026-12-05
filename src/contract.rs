@@ -258,6 +258,16 @@ pub struct SurfacePacket {
 }
 
 impl Surface {
+    /// The schema's name for the surface, as it appears in packet JSON.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cli => "cli",
+            Self::Tui => "tui",
+            Self::Web => "web",
+        }
+    }
+
     #[must_use]
     pub const fn observation(self) -> Observation {
         match self {

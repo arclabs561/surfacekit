@@ -17,9 +17,20 @@
   returns `Result<Verdict, JudgeError>`. `counterbalance` reports
   `Agreement::Unavailable` when either order fails, where a failure used to
   read as a tie; `Counterbalanced::forward` and `reverse` are `Result`s.
+- `scenario::Observation`, the screen an actor sees, is now `ActorView`, so
+  it no longer shares a name with `contract::Observation`.
+- `PlaygroundLedger::open` defaults to
+  `target/agentic-findings/playground.jsonl` under the current directory. It
+  used to resolve a path above the crate's own source, which points into the
+  cargo registry in a dependency. `open_at` is public.
 
 ### Added
 
+- `surfacekit validate [--complete] [--json] PACKET...`, a command that checks
+  packets written in any language against the contract.
+- `judge::PacketCandidate` and `judge::compare_packets`: compare two packets,
+  or one step of each, with the order-swapped pairwise judge.
+- `Surface::as_str`.
 - A `pairwise` feature with the judge seam and pairwise judging and no
   terminal dependencies. `judge` implies it.
 - `docs/web-evidence.md`, payload conventions for `web` packets, and

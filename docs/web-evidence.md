@@ -30,9 +30,12 @@ that number.
 
 A `dom_predicates` result is evidence; a model's reading of a screenshot is a
 note. Put judged findings in `notes` (kind `expectation_gap`, `friction` and
-so on), and compare two builds with `judge::counterbalance`, passing each
-build's screenshots as `Candidate::with_images`. Treat
-`Agreement::Inconsistent` and `Agreement::Unavailable` as no result.
+so on). To compare two builds, turn each packet into a
+`judge::PacketCandidate` (its steps, predicate results and screenshot paths,
+optionally for one step) and call `judge::compare_packets`, which asks the
+judge in both orders. Notes are left out of the judge's input so one critic
+does not anchor another. Treat `Agreement::Inconsistent` and
+`Agreement::Unavailable` as no result.
 
 ## Claims
 
