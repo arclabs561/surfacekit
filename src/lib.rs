@@ -25,8 +25,8 @@ pub mod scenario;
 pub mod term;
 
 pub use contract::{
-    Claim, EvidenceKind, Inspectability, Observation, RecordingMetadata, RecordingStatus,
-    Retention, SourceArtifact, Surface, SurfacePacket, CURRENT_SCHEMA_VERSION,
+    Claim, Evidence, EvidenceKind, Inspectability, Observation, PacketError, RecordingMetadata,
+    RecordingStatus, Retention, SourceArtifact, Surface, SurfacePacket, CURRENT_SCHEMA_VERSION,
     OUTPUT_RECOVERY_ROOM, SUPPORTED_SCHEMA_VERSIONS,
 };
 pub use notes::{Note, NoteDraft, NoteKind, Notebook};

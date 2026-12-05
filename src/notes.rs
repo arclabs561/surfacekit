@@ -19,6 +19,7 @@ pub const MAX_NOTE_CHARS: usize = 400;
 /// What a note records.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum NoteKind {
     /// What the critic saw.
     Observation,
@@ -61,6 +62,7 @@ impl NoteDraft {
 /// One recorded note. Latency fields are absent when the producer did not
 /// measure the critic call; absence means "not measured", never "zero".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Note {
     pub id: u32,
     pub at_ms: u64,
