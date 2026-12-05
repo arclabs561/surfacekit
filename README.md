@@ -24,6 +24,21 @@ Contract plus the pairwise judge, still without a PTY:
 surfacekit = { version = "0.9", default-features = false, features = ["pairwise"] }
 ```
 
+## Validate packets from another language
+
+A harness written in TypeScript, Python or anything else can check its packets
+against the Rust contract without writing Rust:
+
+```sh
+cargo install surfacekit --no-default-features
+surfacekit validate --complete run/packet.json
+```
+
+`validate` rejects unknown keys and the schema's shape errors; `--complete`
+also requires every evidence kind the surface needs. `--json` prints one line
+per packet. Exit status: 0 all valid, 1 an invalid packet, 2 a usage or read
+error. `examples/web-run.packet.json` is a complete web packet.
+
 ## Layers
 
 | Module | Feature | Role |
