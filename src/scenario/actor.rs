@@ -14,7 +14,7 @@ use crate::scenario::timeline::{Event, Timeline, VerificationProvenance};
 use crate::term::{SessionIo, TerminalEmulator};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Observation<'a> {
+pub struct ActorView<'a> {
     pub screen: &'a str,
     pub elapsed_ms: u64,
 }
@@ -27,7 +27,7 @@ pub enum ActorDecision {
 }
 
 pub trait Actor {
-    fn next(&mut self, observation: Observation<'_>) -> ActorDecision;
+    fn next(&mut self, observation: ActorView<'_>) -> ActorDecision;
 }
 
 /// Emit plans in order, then stop.
@@ -45,7 +45,7 @@ impl ScriptedActor {
 }
 
 impl Actor for ScriptedActor {
-    fn next(&mut self, _observation: Observation<'_>) -> ActorDecision {
+    fn next(&mut self, _observation: ActorView<'_>) -> ActorDecision {
         self.plans
             .pop_front()
             .map_or(ActorDecision::Stop, ActorDecision::Act)
@@ -91,7 +91,7 @@ impl ExpectActor {
 }
 
 impl Actor for ExpectActor {
-    fn next(&mut self, observation: Observation<'_>) -> ActorDecision {
+    fn next(&mut self, observation: ActorView<'_>) -> ActorDecision {
         let Some(front) = self.steps.front() else {
             return ActorDecision::Stop;
         };
@@ -244,7 +244,7 @@ fn run_actor_inner(
         }
 
         let screen = emulator.screen_text();
-        let observation = Observation {
+        let observation = ActorView {
             screen: &screen,
             elapsed_ms: elapsed(start),
         };

@@ -28,7 +28,7 @@ surfacekit = { version = "0.9", default-features = false, features = ["pairwise"
 
 | Module | Feature | Role |
 | --- | --- | --- |
-| `contract` | always | `Surface`, `Observation`, `EvidenceKind`, `Claim`, `Evidence`, `SurfacePacket` and its `validate_shape` check against the JSON schema in `schema/`. |
+| `contract` | always | `Surface`, `Observation` (the observing authority), `EvidenceKind`, `Claim`, `Evidence`, `SurfacePacket` and its `validate_shape` check against the JSON schema in `schema/`. |
 | `notes` | always | `Notebook`, `Note`, `NoteDraft`, `NoteKind`: a critic's dated, append-only running notes, carried in the packet. |
 | `term` | `term` | Real PTY handles, `SessionIo`, capability profiles, emulator seam, VT100 observers, workspace diff, recording. |
 | `scenario` | `scenario` | Actors, action resolutions, encode, timeline, replay, regression cases, trials, evidence records, bounded live critique, stateless (`Critic`) or with a running notebook (`NotingCritic`). |
