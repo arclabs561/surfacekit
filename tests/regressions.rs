@@ -114,3 +114,10 @@ fn missing_evidence_names_the_kinds() {
     assert!(matches!(err, surfacekit::PacketError::MissingEvidence(_)));
     assert!(err.to_string().contains("screenshots"), "{err}");
 }
+
+#[test]
+fn the_web_example_packet_is_complete() {
+    let packet: SurfacePacket =
+        serde_json::from_str(include_str!("../examples/web-run.packet.json")).unwrap();
+    packet.validate_complete().unwrap();
+}
