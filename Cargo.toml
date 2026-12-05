@@ -22,8 +22,11 @@ term = [
 ]
 # Clause-bound scenarios and append-only evidence records.
 scenario = ["term"]
-# Deterministic checks and the provider-neutral judge seam.
-judge = ["scenario"]
+# Provider-neutral judge seam and order-swapped pairwise judging; no
+# terminal dependencies.
+pairwise = []
+# Terminal checks and the recursive observer on top of the judge seam.
+judge = ["scenario", "pairwise"]
 
 [dependencies]
 crossterm = { version = "0.28", optional = true }
@@ -41,4 +44,4 @@ tempfile = "3"
 
 [[test]]
 name = "live_pairwise"
-required-features = ["judge"]
+required-features = ["pairwise"]
